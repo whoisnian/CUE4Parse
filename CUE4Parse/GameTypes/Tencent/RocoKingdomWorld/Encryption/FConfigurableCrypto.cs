@@ -41,12 +41,12 @@ public static class FConfigurableCrypto
         new FConfigurableCryptoAlgorithmAES(),
         new FConfigurableCryptoAlgorithmSM4(),
         new FConfigurableCryptoAlgorithmMLE(),
-        new FConfigurableCryptoAlgorithmNotImplemented("RC5"),
+        new FConfigurableCryptoAlgorithmRC5(),
         new FConfigurableCryptoAlgorithmNotImplemented("XTEA"),
-        new FConfigurableCryptoAlgorithmNotImplemented("Speck"),
-        new FConfigurableCryptoAlgorithmNotImplemented("Salsa20"),
+        new FConfigurableCryptoAlgorithmSpeck(),
+        new FConfigurableCryptoAlgorithmSalsa20(),
         new FConfigurableCryptoAlgorithmNotImplemented("Simon"),
-        new FConfigurableCryptoAlgorithmNotImplemented("ChaCha20")
+        new FConfigurableCryptoAlgorithmChaCha20()
     ];
 
     private static readonly byte[][] _keyMaterial =
@@ -149,12 +149,25 @@ public static class FConfigurableCrypto
         return outputKey;
     }
 
+    // Consecutive calls usually decrypt the blocks of one entry: keep its file key
+    [ThreadStatic] private static (string FileName, byte[] Key)? _lastFileNameKey;
+
+    private static byte[] GetFileNameKey(string fileName)
+    {
+        if (_lastFileNameKey is { } last && last.FileName == fileName)
+            return last.Key;
+
+        var key = DeriveFileNameKey(fileName);
+        _lastFileNameKey = (fileName, key);
+        return key;
+    }
+
     private static byte[] GetKeyForStrategy(in FCryptoStrategy strategy, FAesKey? masterKey, string? fileName)
     {
         return strategy switch
         {
             { IsDefaultAesKey: true } => masterKey?.Key ?? throw new ArgumentNullException(nameof(masterKey)),
-            { IsFileBasedKey: true } => fileName is not null ? DeriveFileNameKey(fileName) : throw new ArgumentNullException(nameof(fileName)),
+            { IsFileBasedKey: true } => fileName is not null ? GetFileNameKey(fileName) : throw new ArgumentNullException(nameof(fileName)),
             _ => _derivedKeys[strategy.KeyId - 1]
         };
     }
@@ -174,9 +187,11 @@ public static class FConfigurableCrypto
         return algorithm.Decrypt(ciphertext, key);
     }
 
-    public static byte[] DecryptChunked(byte[] ciphertext, byte strategyIndex, FAesKey? masterKey, string? fileName)
+    /// <param name="entryOffset">Offset of <paramref name="ciphertext"/> from the start of the entry's encrypted data.</param>
+    /// <param name="chunked">Uncompressed entry data rather than a compression block.</param>
+    public static byte[] DecryptEntry(byte[] ciphertext, byte strategyIndex, FAesKey? masterKey, string? fileName, long entryOffset, bool chunked)
     {
         var (algorithm, key) = ResolveCryptoConfig(strategyIndex, masterKey, fileName);
-        return algorithm.DecryptChunked(ciphertext, key);
+        return algorithm.DecryptEntry(ciphertext, key, entryOffset, chunked);
     }
 }
