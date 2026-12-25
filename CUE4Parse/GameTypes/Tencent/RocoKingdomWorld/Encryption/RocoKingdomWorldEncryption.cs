@@ -9,6 +9,9 @@ namespace CUE4Parse.GameTypes.Tencent.RocoKingdomWorld.Encryption;
 
 public static class RocoKingdomWorldEncryption
 {
+    /// <summary>Uncompressed pak entries are encrypted in independent chunks of this size.</summary>
+    public const int ChunkSize = 0x1000;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct FConfigurableCryptoInfoHeader
     {

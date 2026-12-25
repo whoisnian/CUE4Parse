@@ -125,7 +125,7 @@ public class FConfigurableCryptoAlgorithmMLE : IConfigurableCryptoAlgorithm
 
     public byte[] DecryptChunked(byte[] ciphertext, ReadOnlyMemory<byte> key)
     {
-        const int encryptionBlockSize = 0x1000;
+        const int encryptionBlockSize = RocoKingdomWorldEncryption.ChunkSize;
 
         Span<byte> ciphertextSpan = ciphertext.AsSpan();
         ReadOnlySpan<byte> keySpan = key.Span;

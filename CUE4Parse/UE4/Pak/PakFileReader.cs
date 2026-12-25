@@ -205,6 +205,16 @@ public partial class PakFileReader : AbstractAesVfsReader
         var readOffset = offset & ~((long) alignment - 1);
         var dataOffset = offset - readOffset;
         var readSize = (dataOffset + requestedSize).Align(alignment);
+        if (Game is GAME_RocoKingdomWorld && pakEntry.IsEncrypted)
+        {
+            // Some of its algorithms (MLE) encrypt an uncompressed entry in independent chunks whose
+            // result depends on the chunk length: a partial read has to cover whole chunks
+            const long chunkSize = RocoKingdomWorldEncryption.ChunkSize;
+            readOffset = offset & ~(chunkSize - 1);
+            dataOffset = offset - readOffset;
+            readSize = Math.Min((dataOffset + requestedSize).Align((int) chunkSize),
+                pakEntry.UncompressedSize.Align(alignment) - readOffset);
+        }
         var data = ReadAndDecryptEntryAt(pakEntry.Offset + pakEntry.StructSize + readOffset, (int) readSize,
             reader, pakEntry, (ulong) readOffset);
 
