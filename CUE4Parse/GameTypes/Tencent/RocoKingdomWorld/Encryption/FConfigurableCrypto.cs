@@ -3,6 +3,7 @@ using System.Text;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.GameTypes.Tencent.RocoKingdomWorld.Encryption.Algorithms;
 using CUE4Parse.Utils;
+using Org.BouncyCastle.Crypto.Digests;
 
 namespace CUE4Parse.GameTypes.Tencent.RocoKingdomWorld.Encryption;
 
@@ -106,11 +107,7 @@ public static class FConfigurableCrypto
 
         var shaDigest = sha1.GetCurrentHash();
 
-        using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-        md5.AppendData(shaDigest);
-        md5.AppendData(DerivationSeed[16..]);
-
-        var xorKey = md5.GetCurrentHash();
+        var xorKey = Md5([.. shaDigest, .. DerivationSeed[16..]]);
 
         var outputKey = new byte[32];
         TensorUtils.Xor(xorKey.AsSpan()[..16], DerivationSeed[..16], outputKey.AsSpan(0, 16));
@@ -121,6 +118,19 @@ public static class FConfigurableCrypto
         }
 
         return outputKey;
+    }
+
+    private static byte[] Md5(byte[] data)
+    {
+        if (!OperatingSystem.IsBrowser())
+            return MD5.HashData(data);
+
+        // System.Security.Cryptography has SHA1 but no MD5 in the browser
+        var digest = new MD5Digest();
+        digest.BlockUpdate(data, 0, data.Length);
+        var hash = new byte[digest.GetDigestSize()];
+        digest.DoFinal(hash, 0);
+        return hash;
     }
 
     private static byte[] DeriveKey(byte[] keyMaterial)

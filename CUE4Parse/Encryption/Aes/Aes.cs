@@ -15,7 +15,8 @@ public static class Aes
     private const int CounterPrefixSize = 12;
     private const int MaxCtrScratchSize = 1024 * 1024;
 
-    private static readonly AesProvider _provider;
+    // null in the browser: System.Security.Cryptography has no AES there, see ManagedAesTransform
+    private static readonly AesProvider? _provider;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static byte[] Decrypt(this byte[] encrypted, FAesKey key)
@@ -82,7 +83,7 @@ public static class Aes
         if (count == 0)
             return;
 
-        using var decryptor = _provider.CreateDecryptor(key.Key, null);
+        using var decryptor = CreateTransform(key, false);
         var written = decryptor.TransformBlock(encrypted, beginOffset, count, encrypted, beginOffset);
         if (written != count)
             throw new CryptographicException($"AES-ECB decrypted {written} of {count} bytes.");
@@ -131,7 +132,7 @@ public static class Aes
         var counterBlocks = ArrayPool<byte>.Shared.Rent(scratchSize);
         try
         {
-            using var encryptor = _provider.CreateEncryptor(key.Key, null);
+            using var encryptor = CreateTransform(key, true);
             var processed = 0;
 
             if (initialBlockByteOffset != 0)
@@ -179,8 +180,18 @@ public static class Aes
         }
     }
 
+    private static ICryptoTransform CreateTransform(FAesKey key, bool forEncryption)
+    {
+        if (_provider is null)
+            return new ManagedAesTransform(key.Key, forEncryption);
+        return forEncryption ? _provider.CreateEncryptor(key.Key, null) : _provider.CreateDecryptor(key.Key, null);
+    }
+
     static Aes()
     {
+        if (OperatingSystem.IsBrowser())
+            return;
+
         _provider = AesProvider.Create();
         _provider.Mode = CipherMode.ECB;
         _provider.Padding = PaddingMode.None;
