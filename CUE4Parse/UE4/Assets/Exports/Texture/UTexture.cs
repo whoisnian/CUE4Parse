@@ -60,9 +60,19 @@ public class UTexture : UUnrealMaterial, IAssetUserData
         }
     }
 
+    /// CBT2 textures lack the 16-byte private header and start directly with the first property tag's FName (name index + number 0)
+    private static bool HasRocoHeader(FAssetArchive Ar)
+    {
+        var start = Ar.Position;
+        var index = Ar.Read<int>();
+        var number = Ar.Read<int>();
+        Ar.Position = start;
+        return number != 0 || index < 0 || index >= (Ar.Owner?.NameMap.Length ?? 0);
+    }
+
     public override void Deserialize(FAssetArchive Ar, long validPos)
     {
-        if (Ar.Game is GAME_WorldofJadeDynasty or GAME_RocoKingdomWorld) Ar.Position += 16;
+        if (Ar.Game is GAME_WorldofJadeDynasty || (Ar.Game is GAME_RocoKingdomWorld && HasRocoHeader(Ar))) Ar.Position += 16;
         base.Deserialize(Ar, validPos);
         LightingGuid = GetOrDefault(nameof(LightingGuid), new FGuid((uint) GetFullName().GetHashCode()));
         CompressionSettings = GetOrDefault(nameof(CompressionSettings), TextureCompressionSettings.TC_Default);

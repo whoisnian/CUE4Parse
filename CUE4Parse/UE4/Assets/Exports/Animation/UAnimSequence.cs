@@ -346,6 +346,17 @@ public class UAnimSequence : UAnimSequenceBase
         }
     }
 
+    private static bool IsPlainAclData(FAssetArchive Ar)
+    {
+        var start = Ar.Position;
+        var magic = Ar.Read<uint>();
+        Ar.Position += 4;
+        var tag = Ar.Read<uint>();
+        Ar.Position = start;
+        // the private header ("IA@C") may carry the same tag at this offset
+        return magic != 0x43404149 && tag == 0xac11ac11;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte[] ReadSerializedByteStream(FAssetArchive Ar)
     {
@@ -361,7 +372,9 @@ public class UAnimSequence : UAnimSequenceBase
         // avoid confuse.
         byte[] serializedByteStream;
 
-        if (Ar.Game is GAME_RocoKingdomWorld)
+        // 16-byte private header in front of inline data, absent in CBT2 (plain ACL data: size, hash, tag);
+        // for bulk data (iOS) it sits at the start of the payload, see below
+        if (Ar.Game is GAME_RocoKingdomWorld && !bUseBulkDataForLoad && !(numBytes >= 12 && IsPlainAclData(Ar)))
         {
             Ar.Position += 16;
             numBytes -= 16;
@@ -373,6 +386,12 @@ public class UAnimSequence : UAnimSequenceBase
             if (numBytes == 0) return [];
             var data = bulkData.Data ?? throw new ParserException(Ar, "Missing animation bulk data");
             using var bulkAr = new FByteArchive("AnimSequenceBulkData", data, Ar.Versions);
+            // "IA@C" + 12 bytes; CBT2 has no header, the payload is plain ACL data
+            if (Ar.Game is GAME_RocoKingdomWorld && numBytes > 16 && data.AsSpan(0, 4).SequenceEqual("IA@C"u8))
+            {
+                bulkAr.Position += 16;
+                numBytes -= 16;
+            }
             serializedByteStream = bulkAr.ReadBytes(numBytes);
         }
         else
